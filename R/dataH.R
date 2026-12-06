@@ -28,7 +28,9 @@ getPvals<-function(df7){
 }
 
 #' Infer the statistical families of the phenotypes
-#' @param df5 is the output of dh$plotData
+#' @param plot_data_all is the output of dh$plotData
+#' @param facet how to facet the pltos
+#' @param flip whehter to flip the plots
 #' @param violin violin plots
 #' @returns ggplots 
 #' @export
@@ -1051,6 +1053,7 @@ predefined=function(incl1,prev_signature, sumAngle){
    #' @param family the statistical family of phenotype y, can be calculated by getFamily
    #' @param fix.names remove . character from sample names and replace with _
    #' @param dbDir dir for database to store results to speed up re-reruns.  Can be NULL
+   #' @param folds folds to use for cross validation 
      initialize=function(
     data,
     y,
@@ -1102,7 +1105,12 @@ predefined=function(incl1,prev_signature, sumAngle){
     all_v_all = .readFlag(flags,"all_v_all",FALSE)
     one_v_rest = .readFlag(flags,"one_v_rest",FALSE)
     nrep = .readFlag(flags,"nfold",if(batch>0) 0 else 1)
+    if(!is.na(batch)){
+      print("H");
+      print(nrep);
+      print(batch)
     if(nrep>0 && batch>0)warning("only one of nfold or batchsize should be non zero")
+    }
     pheno_balance=.readFlag(flags,"pheno_balance",NULL)
     varn = getOption("varn",c())
     if(is.null(weights)) stop("data weights need to be defined");
@@ -1118,6 +1126,12 @@ predefined=function(incl1,prev_signature, sumAngle){
       
     
   },
+  #' @description Extracts underlying data for given variables
+  #' @param varnames the varnames, obtained from tabulate_variables
+  extractData=function(varnames){
+    vn= lapply(varnames, function(x) strsplit(x,"\\.")[[1]])
+    private$data$extractData(vn, convert=TRUE, adjust=FALSE, includeNA=TRUE)
+  },
 
   #' @description Updates the train object for the kth cross validation.  This is an internal function and should not need to be called by user
   #' @param k cross validation index
@@ -1129,6 +1143,10 @@ predefined=function(incl1,prev_signature, sumAngle){
                              force=force);
   },
   
+  #' @description  This is an internal function and should not need to be called by user
+  #' @param comb_filtered a dataframe with selected variables
+  #' @param k1 cross validation index
+  #' @param expt_id  an experiment id
   calcPvs=function(comb_filtered, k1, expt_id){
     prevs = unique(comb_filtered$prev); names(prevs) = prevs
     
@@ -1248,6 +1266,7 @@ predefined=function(incl1,prev_signature, sumAngle){
 #' @description plot of angles vs pvalue
 #' @param type which transformation to use, default use all
 #' @param fold which fold to use
+#' @param labelsize size of labels for plots
 #' @returns a plot
   plot_angles=function(type=NULL,fold ='full', labelsize=2){
     if(length(private$angle_plots[[fold]])==0) {
@@ -1386,6 +1405,9 @@ predefined=function(incl1,prev_signature, sumAngle){
  dims=function(){
    private$data$dims()
  },
+#' @description
+#' returns the current folds for k-fold validation
+#' 
 folds = function(){
 #  folds = private$data$folds
 #  if(!is.nul(folds)) return(folds)
@@ -1409,6 +1431,7 @@ folds = function(){
  #' @param transform_x transformation object 
 #' @param data_types a data_type object
 #' @param force whether to force update
+#' @param folds folds to update
  update=function(phens=self$pheno()$all, flags=private$flags, transform_x=fromJSON(flags$transform_x), 
                  data_types = self$data_types(), folds = NULL, force=FALSE){
    flags = super$updateExpt(phens, flags, transform_x, data_types);
@@ -1434,7 +1457,7 @@ folds = function(){
   # names(nreps) = nreps
   # nreps
  },
- 
+#' @description returns the means_y for the phenotypes
 means_y=function(){
   means_y = list();
   nreps = self$nreps()
@@ -1443,6 +1466,7 @@ means_y=function(){
   }
   means_y;
 },
+#' @description returns the counts_y of the phenotyeps
 counts_y=function(){
    counts_y = list();
    nreps = self$nreps()
@@ -1454,7 +1478,7 @@ counts_y=function(){
  
 #' @description main function for variable selection
 #' @param analysis an analysisEnv object
-
+#' @param means_y the means of the phenotypes
  select=function( 
                  analysis =analysisEnv$new(flags=private$flags, dbDir=NULL),
                  means_y = self$means_y()
@@ -1506,17 +1530,20 @@ y=function(phens = self$pheno()[[1]]){
 
 
 #' @description ggplot to visualise predictions
-#' @param all_modelsh fitted models from makeAllModels
-#' @param update whether to update
+#' @param predictions obtained from extractPredictions method
+#' @param evals the evaluation results , which can be NULL
+#' @param phens names of the phenotypes
+#' @param keep_cv whether to plot the invidivual flods from cross validation
+#' @param max_beam the max beam to use
+#' @param merge_beam whether to merge across beams
+#' @param show which values to show in the prediction plots
 #' @returns  a ggplot
 plotPredictions=function(predictions=self$predictions,evals=self$evals,
                          phens = private$phens,keep_cv = FALSE, 
                         max_beam=1,
                          merge_beam = FALSE, 
-     
-                         show=c("AUC","correlation")
-                       
-                         ){
+                              show=c("AUC","correlation")
+                              ){
   prob=attr(predictions,"prob")
    y = self$y(phens)
  preds= predictions
@@ -1788,6 +1815,9 @@ invisible(plot_results)
 
 #' @description extract the predictions for the fitted models
 #' @param all_model obtained from makeAllModels
+#' @param cv_index cv_index to use
+#' @param max_beam the maximum beam value
+#' @param families which families to use
 tabulateBetas=function(all_model = self$all_models, cv_index="full", max_beam=10,
                        families = names(private$phens)){
   models_by_len = all_model$models[[cv_index]][-1]
@@ -1815,7 +1845,7 @@ tabulateBetas=function(all_model = self$all_models, cv_index="full", max_beam=10
 #' @description extract the predictions for the fitted models
 #' @param all_modelsh fitted models from makeAllModels
 #' @param phens the phens to include
-#' @param cv_index if a specific cv_index is required , default is NA
+#' @param update whether to update object from all_modelsh
 #' @param prob return probability
 #' @returns  a table with results
 extractPredictions=function(all_modelsh = self$all_models,
@@ -1847,6 +1877,7 @@ extractPredictions=function(all_modelsh = self$all_models,
 #' @param update whether to use attributes from bariables to update this object, default is FALSE
 #' @param max_model_length the maximum model length to consider
 #' @param order allows for a reordering of variables
+#' @param max_beam the maximum beam value
 #' @returns  a table with results
 plotData=function(variables=self$variables, all_types=FALSE,  update=FALSE,
                   max_model_length=1000, max_beam = 1, order=NULL){
@@ -1943,7 +1974,10 @@ getYNew=function(){
   y_orig = y2[private$original_inds]
   y2 = y2[private$original_rows]
   y_new=t(apply(w, 1, function(v){
-   c(which.max(v), max(v))
+    mv = max(v);
+    mv1 = which(v==mv);
+    i1 = sample.int(length(mv1),1);
+   c(i1, mv)
   }))
   
   y2[na_inds] = y_new[,1]
@@ -2100,7 +2134,7 @@ self$all_models = all_modelsh;
 },
 
 #' @description evaluate the fit of models
-#' @param all_modelsh  models fitted from makeAllModels
+#' @param predictions from extractPredictions method
 #' @param update whether to automatically update phens, transform_x and flags , default TRUE
 #' @returns evaluation of models
 evaluate=function(predictions=self$predictions){ ## different folds with same variables

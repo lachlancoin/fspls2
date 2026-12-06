@@ -167,7 +167,7 @@ trainObj<-R6::R6Class("trainObj",
                     self$means_y1 = means_y1
                     self$counts_y = counts_y;
                   },
-                    transform=function(weights,   means_y0 = self$means_y0, means_y1 = self$means_y1){
+                    transform=function(weights,   means_y0 = self$means_y0, means_y1 = self$means_y1, CHECK=FALSE){
                       funcst=self$transforms
                       y1 = self$y1
                       if(is.null(means_y0)) {
@@ -210,7 +210,7 @@ trainObj<-R6::R6Class("trainObj",
                                    self$yTr[[colk]][[f_k]][[g_k]][j,which(nonNA1)[!nonNA2]] =0
                                  }
                                  vars1 = apply(self$yTr[[colk]][[f_k]][[g_k]][j,,drop=FALSE],1,var, na.rm=TRUE)
-                                 if(min(vars1, na.rm=T)==0) {
+                                 if(CHECK && min(vars1, na.rm=T)==0) {
                                    if(min(apply(self$y1[[colk]][,j,drop=FALSE],2,var,na.rm=TRUE))>0){
                                      if(getOption("verbose",FALSE))print(self$y1[[colk]][,j])
                                      warning(paste(" transformations gave raise to zero variance, choose diff transformations",toJSON(funcs),pow1,

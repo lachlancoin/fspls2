@@ -36,13 +36,6 @@ check_flags<-function(flags){
 #' @description
 #' A class that encapsulates a dataset holder and/or analysis of datasets
 #'
-#' @details
-#' Available methods:
-#' \itemize{
-#'   \item \code{new()} - Create a new instance
-#'   \item \code{name()} - Get dataset name
-#'   \item \code{clone()} - Clone the object
-#' }
 #'
 #' @export
 analysisBase<-R6::R6Class("analysisBase", 
@@ -154,16 +147,35 @@ analysisBase<-R6::R6Class("analysisBase",
                     
                    ),
                    public = list(
-                                       
-                     variables=NULL, ##selected variables
-                     all_models=NULL,
+                     #' @field variables previously selected variables
+                      variables=NULL, ##selected variables
+                      #' @field all_models previously fitted models 
+                       all_models=NULL,
+                      #' @field predictions previous predictions
+                      
                      predictions=NULL,
+                     #' @field evals prior evaluation of models
+                     
                      evals=NULL,
+                     #' @field data_plots prior data plots
+                     
                      data_plots =NULL,
+                     #' @field pred_plots prior plots of predictions
+                     
                      pred_plots=NULL,
+                     #' @field evals_pretty a nicely formated set of evaulation results
+                     
                      evals_pretty =NULL,   
+                     
+                     #' @field eval_plot evaluation plot (eg AUC)
+                     
                      eval_plot=NULL,
+                     
+                     #' @field betas_table table of beta values
+                     
                      betas_table = NULL,
+                     #' @field vars_table variables selected
+                     
                      vars_table = NULL,
                      #' @description Create a new instance of base class
                      #' @param nme name
@@ -205,6 +217,7 @@ analysisBase<-R6::R6Class("analysisBase",
                 
                    #' @description integrates variables from different CV runs
                    #' @param max_model_length length maximum model length
+                   #' @param max_beam the maximum beam size
                    #' @param variables a variables object
                    #' @param order a new ordering
                    integrate=function(variables, max_model_length=1000, max_beam = 1000, order=NULL){
@@ -286,6 +299,7 @@ analysisBase<-R6::R6Class("analysisBase",
                    },
 
                   #' @description extracts the variables into a table
+                  #' @param variables the variables to tabulate
                   tabulate_variables=function(variables =self$variables){
                     df2 = .merge1_new(lapply(variables, function(v){
                       .merge1_new(v)
@@ -297,9 +311,9 @@ analysisBase<-R6::R6Class("analysisBase",
                   
                   #' @description  tabulates the evals
                   #' @param eval1 a tibble or data frame from evaluateAll method from dataH
-                  #' @param cv_index can be full, avg or merged, or a numerical index
-                  #' @param measure the measure to be included, eg AUC
-                  #' @param values_from which values to include, can be low, mid, high or mid_perc
+                  #' @param minvars the minimum number of variables to include in the table
+                  #' @param cvs which cross validation summaries to include
+                  #' @param beams the beams to include
                   #' @returns formatted table
                    tabulateEvals=function(eval1 = self$evals, minvars =1, cvs = c("avg","merged","full"), beams = 1:10
                   ){

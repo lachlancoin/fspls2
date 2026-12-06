@@ -1348,7 +1348,7 @@ mean__x = function(v1){
 #  self$mean_x[[v1[[1]]]][v1[[2]]]
   mean(self$data[[v1[1]]][,v1[2]])
 },
-extractData=function(var, adjust=TRUE,convert=FALSE){
+extractData=function(var, adjust=TRUE,convert=FALSE, includeNA=FALSE){
   if(convert)var = lapply(var,self$convert)
   Dall = Matrix( 0,nrow = self$nrow, ncol = length(var), dimnames = list(dimnames(self$data[[1]])[[1]], names(var)), sparse=TRUE)
   nme = rep("", length(var))
@@ -1356,6 +1356,11 @@ extractData=function(var, adjust=TRUE,convert=FALSE){
   for(jk in 1:length(var)){
     v1 = var[[jk]]
     Dall[,jk] = self$data[[v1[1]]][,v1[2]];
+    if(includeNA) {
+#      na_inds = 
+      to_repl=which(self$dataNA[[v1[1]]][,v1[2]]==1)
+      if(length(to_repl)>0) Dall[torepl,jk]=NA ;
+    }
     t_ind = v1[[3]]
     nme[[jk]] = paste(names(self$data)[[v1[1]]], dimnames(self$data[[v1[1]]])[[2]][v1[2]])
   
@@ -2739,7 +2744,9 @@ updateLOOC=function(phens,flags,varn=c(),folds = NULL, force=FALSE, verbose=FALS
   batch=.readFlag(flags, "batchsize",0)
 
   nrep = .readFlag(flags,"nfold",if(batch>0) 0 else 1)
-  if(batch>0 && nrep>0) warning("only one of batch or nrep greater than zero")
+  if(!is.na(batch)){
+    if(batch>0 && nrep>0) warning("only one of batch or nrep greater than zero")
+  }
   nrows=nrow(self$data[[1]])
   if(!force && !is.null(self$looc) && nrep ==self$looc$nfold && batch == self$looc$batch && seed == self$looc$seed && nrows ==self$looc$nrows){
     if(verbose)cat("no need to update, although we should probably check if the phens changed")

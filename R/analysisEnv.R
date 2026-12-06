@@ -1,26 +1,30 @@
 random_identifier = "rand" #\\.rand\\."  ## this identifies random variables;
 
-#' main function for variable selection
+#' Function to get the flags required
+#'
+#' @description 
+#'  Convenience function get predefined flags for running FSPLS.
 #' @param min minimum number of variables
 #' @param max maximum number of variables, number of selected features 
-#' @param nfold number of folds.  10 fold implies a 10 non-overlapping 10% splits
+#' @param nfold number of folds.  10 fold implies a 10 non-overlapping 10 percent splits
 #' @param batchsize batch size can be specified alternatively to nfold, but only one can be nonzero
 #' @param angles_only whether to use purely angles to find best variables (FALSE faster but less accurate)
 #' @param topn if using model fit to rank variables, how many top angles to take  (larger takes more time)
 #' @param beam  how many best combinations to take through to next round of iteration. minimum value is 1, but higher explores more combinations
-#' @param all_v_all  multi-class outcomes, this builds all vs all classifier, instead of a one vs all #here!!!
+#' @param all_v_all  multi-class outcomes, this builds all vs all classifier, instead of a one vs all 
 #' @param project whether to use the projection approach in model building (TRUE recommended)
 #' @param useglmnet whether to use glmnet for model fitting (after variables selected) doesnt work well for randomisation.  Note that useglmnet is TRUE by default for multinomial
+#' @param lambda penalty parameter(s) for glmnet, used when \code{useglmnet} is TRUE; NULL lets glmnet choose
 #' @param verbose print verbose
 #' @param show_warnings  print extra warnings
 #' @param binomial.link link parameter for binomial, one is default
 #' @param gaussian.link  link parameter for gaussian, zero is default
 #' @param fspls.types  a list indicate the output evaluations to consider for different families
-#' @param firth=TRUE,
+#' @param firth a flag to indicate whether firth regression should be used, default is TRUE
 #' @export
 getFlags<-function(min=1,  #minimum number of variables
          max=100, #maximum number of variables, number of selected features 
-         nfold=1,#number of folds.  10 fold implies a 10 non-overlapping 10% splits
+         nfold=1,#number of folds.  10 fold implies a 10 non-overlapping 10 percent splits
          batchsize=0, #batch size can be specified alternatively to nfold, but only one can be nonzero
          angles_only=TRUE, #whether to use purely angles to find best variables (RECOMMENDED FALSE)
          topn=100,  #if using model fit to rank variables, how many top angles to take  (larger takes more time)
@@ -41,7 +45,7 @@ getFlags<-function(min=1,  #minimum number of variables
       
    list(min=min,  #minimum number of variables
                  max=max, #maximum number of variables, number of selected features 
-                 nfold=nfold,#number of folds.  10 fold implies a 10 non-overlapping 10% splits
+                 nfold=nfold,#number of folds.  10 fold implies a 10 non-overlapping 10 percent splits
                  batchsize=batchsize, #batch size can be specified alternatively to nfold, but only one can be nonzero
                  angles_only=angles_only, #whether to use purely angles to find best variables (RECOMMENDED FALSE)
                  topn=topn,  #if using model fit to rank variables, how many top angles to take  (larger takes more time)
@@ -58,6 +62,9 @@ getFlags<-function(min=1,  #minimum number of variables
                  firth=firth
     )
 }
+
+#' Read saved results and rebuild analysis and dataH objects
+#'
 #' @description
 #' this reads pre-saved results and makes a new analysis object as well as updating datasH objects
 #' it re-establishes the variables selected in analysis and the models in dataH objects
@@ -250,6 +257,7 @@ fspls.iterative<-function(dataset,flags, transform_x){
   repeat  {
     {
     y_new =     dh$getYNew();
+    print(paste("Error amongst NA",y_new$error_rate))
     q1 = c(y_new$error_rate, quantile(y_new$certainty[y_new$na_inds]));
     names(q1)[[1]] = "error"
     quantiles[[k+1]] =q1
@@ -261,7 +269,7 @@ fspls.iterative<-function(dataset,flags, transform_x){
     if(k==0 || select_each_iteration) {
             
           vars_all = analysis$select(datasH, phens, transform_x)
-      
+     # v=dh$select()
               #vars_all = fspls.select(datasH,  flags, transform_x, phens = dh$pheno()$all)
     }
     k = k+1
@@ -302,22 +310,31 @@ fspls.iterative<-function(dataset,flags, transform_x){
 
 
 #' main function for variable selection
-#' @param datasH a list of dataH objects
+#' @param data a list with variables dataset = list(type1=a, type2 = b)
+#' @param y a y matrix
+#' @param certainty a vector of confidence for each y in 0<certainty<=1, or NULL
 #' @param flags list of options
 #' @param transform_x transformation object 
-#' @param phens list of phenotypes
-#' @param data_types a data type object
-#' @param dbDir database dir, can be NULL
 #' @export
-fspls.select<-function(datasH, flags,
-                transform_x, 
-                phens=datasH[[1]]$pheno()$all,
-                data_types=datasH[[1]]$data_types(),
-                                dbDir = NULL
+fspls.select<-function(data, y, certainty = NULL,
+                       flags=getFlags(),
+                transform_x= getTransform(pow =1,    n_random=1,perm=FALSE)
+                                   
                ){#c(y="function(y) y","function(y) y")
+  dataset = list(dataset=data,y=y, certainty = certainty);
   flags$keep_all = FALSE;
   options(flags);
-  analysis =analysisEnv$new(flags=flags, dbDir=dbDir) ;
+  if(is.null(dataset$y) || length(dataset$dataset)==0 || is.null(dataset$certainty)) stop(" dataset not well defined")
+  #if(!is.factor(dataset$y[[1]])) stop("y should be a factor")
+  #flags$nfold=1; flags$verbose=FALSE;
+  #mult = .readFlag(flags, "mult",100)
+  dh = dataH$new(dataset$dataset, y = dataset$y, 
+                 nme="test", flags=flags)
+  
+  datasH = list(test=dh)
+  data_types=datasH[[1]]$data_types()
+  phens=datasH[[1]]$pheno()$all
+  analysis =analysisEnv$new(flags=flags, dbDir=NULL) ;
   vars_all = analysis$select( datasH,phens,transform_x, data_types)
  
   vars_all
@@ -523,12 +540,16 @@ analysisEnv<-R6::R6Class("analysisEnv",
   
     },
   #' @description extractPredictions from datasH objects
-  #' @param datasH
+  #' @param datasH a list of dataH objects
+  #' @param prob is a flag which indicates whether predictions should be in probability space
   extractPredictions=function(datasH, prob=TRUE){
     predictions = lapply(datasH, function(dh) dh$extractPredictions(prob=prob)) 
     self$predictions = predictions#  names(datasH), function(nmeh) datasH[[nmeh]]$extractPredictions(prob=TRUE))
     invisible(predictions);
   },
+  #' @description plotPredictions  plots predictions from datasH objects
+  #' @param datasH list of dataH objects
+  #' @param show indicates which metric to show with plotPredictions
   plotPredictions = function(datasH, show="area"){
     pred_plots = lapply(datasH, function(dh) dh$plotPredictions(show="area"))
     self$pred_plots = pred_plots
@@ -539,6 +560,8 @@ analysisEnv<-R6::R6Class("analysisEnv",
   #' @param datasH a list of dataH objects 
   #' @param out_dir  output directory
   #' @param savePlots whether to save plots
+  #' @param width of plot in inches 
+  #' @param height of plot in inches
   #' @returns assigned name of dataset
   save_all_results=function(
     datasH,
@@ -578,15 +601,18 @@ analysisEnv<-R6::R6Class("analysisEnv",
     setwd(working_dir)
     out_dir
   },
-  
-  
+  #' @description evaluates the predictions made
+  #' @param datasH a list of dataH objects
+  #' @param prob is a flag which indicates whether predictions should be in probability space
   evaluate=function(datasH){
     evals = lapply(datasH, function(dh) dh$evaluate())
     eval_combined = .merge1_new(evals, addName="dataset")
     self$evals = eval_combined;
     invisible(eval_combined)
   },
-  
+  #' @description extractPredictions from datasH objects
+  #' @param datasH list of dataH objects
+  #' @param max_beam the maxmimum number of models to tablulate 
   tabulateBetas=function(datasH, max_beam=10){
   betas_all0 = lapply(datasH, function (dh) dh$tabulateBetas(max_beam = max_beam))
   nvars = 1:length(betas_all0[[1]]); names(nvars) = nvars;
@@ -607,6 +633,9 @@ analysisEnv<-R6::R6Class("analysisEnv",
   
   #' @description extracts and plots the selected variables
   #' @param datasH is a list of dataH objects
+  #' @param variables variables to plot
+  #' @param facet how to facet the plot
+  #' @param flip x and y axes
   #' @param violin violin plots
   #' @returns ggplots 
   plotData=function(datasH, variables = self$variables, facet="gene~pheno_data",flip  = TRUE,violin=TRUE){
@@ -725,6 +754,9 @@ analysisEnv<-R6::R6Class("analysisEnv",
   #' selection for a single fold
   #' @param datasH a list of dataH objects
   #' @param k1  the fold
+  #' @param means_y_k means of y for kth fold
+  #' @param minvars the minimum number of variables to select
+  #' @param maxvars the maximum number of variables to select
   #' @param vars_l_todo an object representing what is left to do
   #' @returns vars_l_todo object
   select_k=function(datasH, k1,
@@ -938,7 +970,10 @@ analysisEnv<-R6::R6Class("analysisEnv",
  #' @param comb2_news results
  #' @param data_nme name of dataset
  #' @param k1 which repetition
+ #' @param logpvthresh the pvalue threshold
+#' @param beam beam size
  #' @param stop_y should be random_identifier
+ #' @param verbose whether to print internal workings
  #' @return object outlining what is left to do
  nextVars=function(vars_l_todo,  k1,
                    logpvthresh,beam,  comb2_news,stop_y=random_identifier, verbose=FALSE
@@ -1052,6 +1087,7 @@ analysisEnv<-R6::R6Class("analysisEnv",
  #' @param phens list of phenotypes
  #' @param transform_x transformation object
  #' @param data_types data_types object
+ #' @param avg_mean_y whether to use average mean y across multiple datasets
  select=function(datasH,phens,transform_x, data_types=datasH[[1]]$data_types(), avg_mean_y = FALSE){#c(y="function(y) y","function(y) y")
    flags = private$flags;
    flags = super$updateExpt( phens, flags, transform_x, data_types)
@@ -1096,7 +1132,7 @@ analysisEnv<-R6::R6Class("analysisEnv",
 
 
 #'  Plot the results from evaluateAll
-#' @param evals a tibble or data frame from evaluate method 
+#' @param eval3 a tibble or data frame from evaluate method 
 #' @param shape_color a list of column names to encode as both shape and color
 #' @param shape defaults to shape_color but can be specified separately
 #' @param text a list of column names to include as text labels

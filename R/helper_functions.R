@@ -282,10 +282,14 @@ getSplitInds<-function(nrow, proportions){
   names(inds_new) = prop2[-1]# paste(db_name,prop2[-1],sep=".")
   inds_new
 }
-##assumes dimensions all same
+
+#' Splits dataset into subsets, mostly for testing
+#'
 #' @param matrices a list of matrices with samples by rows, with same row ordering
 #' @param y the y matrix, with exactly same row ordering
 #' @param proportions the proportion to split into, should add to 1
+#' @param randomise whether to randomise before splitting
+#' @param inds_new the indices for splitting
 #' @returns a list of datasets
 #' @export
 split_dataset<-function(matrices,y, proportions, randomise=FALSE, inds_new = getSplitInds(nrow(y), proportions)){
@@ -853,10 +857,11 @@ lapply_filter = function(y, FUN){
   l[unlist(lapply(l, length))>0]
 }
 
+#' Applies lapply by name
+#'
 #' @param y a named list of objects
 #' @param FUN the function to apply
 #' @returns a list of results 
-#' @export
 .lapply_nme=function(y,FUN){
   
   res = lapply(names(y),FUN)
@@ -873,38 +878,20 @@ lapply_filter = function(y, FUN){
   .merge1_new(.lapply_nme(phens,FUN), addName=nme)
   
 }
-
+#' merges dataframes
+#' 
 #' @param t a named list of data-frames, each of which have same names 
 #' @param num_cols indices of numeric columns in each matrix
 #' @param addName  the name of the new column to add
 #' @param checkNames whether to check the headers of the data frames.
 #' @returns a merged dataframe
 #' @export
-.merge1_new<-function(t,num_cols = c(), addName=NULL, checkNames=TRUE){
+.merge1_new<-function(t,num_cols = c(), addName=NULL, checkNames=TRUE, .before=NULL, header = NULL){
   if(length(t)==0) return(NULL)
   
   t = t[unlist(lapply(t, length))>0]
   if(length(t)==0) return(NULL)
-  
-  if(checkNames && length(t)>0){
-     
-     nmes0 = names(t[[1]])
-     for(kkj in 1:length(t)){
-       nmes0 = nmes0[nmes0 %in% names(t[[kkj]])]
-     }
-     t_new = lapply(t, function(t1){
-       mi1 = match(nmes0,names(t1))
-       if(length(which(is.na(mi1)))>0) {
-        # print(nmes0);
-        # print(names(t1))
-         stop(" colnames mismatch")
-       }
-       
-       t1[mi1]
-     })
-    t = t_new
-  }
-  t = t[!unlist(lapply(t, is.null))]
+   t = t[!unlist(lapply(t, is.null))]
   
   if(length(t)==0) return(NULL)
   if(!is.data.frame(t[[1]])) stop("not dataframe")
@@ -915,26 +902,35 @@ lapply_filter = function(y, FUN){
   nrows = unlist(lapply(t, nrow))
   end = cumsum(nrows)
   start = end -nrows+1
-  colnames = names(t[[1]])
-  ncol = ncol(t[[1]])
+  colnames = if(is.null(header)) names(t[[1]]) else header
+  ncol =length(colnames)
   add = !is.null(addName)
-  if(!is.null(addName)) colnames = c(colnames, addName)
+  #if(!is.null(addName)) colnames = c(colnames, addName)
   df = data.frame(array(dim = c(sum(nrows), length(colnames)), dimnames = list(NULL, colnames)))
-  rownames = 1:sum(nrows)
+  nme_col  =  if(add)rep("", nrow(df)) else NULL
+  rownames = 1:sum(nrows) 
   for(k in 1:length(t)){
+    #print(k)
     range = start[[k]] : end[[k]]
-    df[range,1:ncol] = t[[k]]
+    mi_k = match(names(t[[k]]),colnames) #1:ncol
+   # names(t[[k]])[mi_k]
+    df[range,mi_k[!is.na(mi_k)]] = t[[k]][,!is.na(mi_k)]
     rn = rownames(t[[k]])
     if(!is.null(rn)){
       rownames[range] = rn
     }
-    if(add){
-      df[range,ncol+1] = names(t)[[k]]
-    }
+    if(add) nme_col[range] = names(t)[k]
+  #  if(add){
+  #    df[range,ncol+1] = names(t)[[k]]
+  #  }
   }
   if(length(which(duplicated(rownames)))==0){
     #print(rownames)
     rownames(df) = rownames
+  }
+  if(add){
+    df =  df |>tibble::add_column(addName=nme_col,.before=.before)
+    names(df) = gsub("addName",addName,names(df))
   }
   df
 }
