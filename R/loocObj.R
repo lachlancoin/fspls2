@@ -7,7 +7,7 @@
 #' @param balance how to balance the folds
 #' @export
 getFolds<-function(leng, nfold=NA, batch=NA, randomize=TRUE, balance = NULL){
-  if(nfold==1 && is.na(batch)) return(list())
+  if(nfold==1 && is.na(batch)) return(list(full=c()))
   if(!is.null(balance)){
     if(is.na(nfold)) stop("need to specify fold")
     levs = levels(balance);names(levs) = levs
@@ -55,7 +55,12 @@ getFolds<-function(leng, nfold=NA, batch=NA, randomize=TRUE, balance = NULL){
      if(length(which(duplicated(unlist(folds))))>0) stop("error")
      if(length(unique(unlist(folds))) < len_y1) stop("error")
       names(folds) = 1:length(folds)
-#      if(addFull) folds[["full"]] = 1:len_y1
+      
+      folds=c(folds, list(full=c()))
+      
+#
+      
+      names(folds)[[length(folds)]]="full"
  # if(length(folds)<2) warning("less than two folds, probably not going to work")
   folds
   
@@ -71,37 +76,31 @@ loocObj<-R6::R6Class("loocObj", public = list(
   #reps="vector",
   rowsToDo="vector",
   nrows = "numeric",
-  initialize=function(data,   ## data can be null if nrows is not NULL
-                      incl_full =TRUE,
-                      nrows = nrow(data$data[[1]]),
-                      folds = c(),
-                       ## randomisation
-                      nfold=getOption("nfold",1), 
-                      batch=getOption("batchsize",NA),
-                      seed = 42,
-                      pheno_balance=NULL
+  initialize=function(folds,
+                      nrows = length(unique(unlist(folds)))
+                      
+                                        
                       ){
     
-    self$nfold=nfold
-    self$batch=batch
-    self$seed = seed
-    self$nrows = nrows;
-    rand = sample(nrows)
-    len_y = nrows #length(data$y[,1])
-    if(length(folds)==0){
-      folds = getFolds(nrows, nfold=nfold, batch = batch, randomize=TRUE);
-    }
+#    self$nfold=nfold
+#    self$batch=batch
+#    self$seed = seed
+ #   self$nrows = nrows;
+#    rand = sample(nrows)
+#    if(length(folds)==0){
+#      folds = 
+#    }
 
-    useAll = rep(TRUE, len_y)
-    len_y1 = len_y #length(non_na_inds)
+ #   useAll = rep(TRUE, len_y)
+#    len_y1 = len_y #length(non_na_inds)
   
       self$nfold = length(folds);
       self$batch=0;
-      incl = matrix(T, nrow = len_y, ncol =length(folds) )
+      incl = matrix(T, nrow = nrows, ncol =length(folds) )
       for(jk in 1:length(folds)){
         incl[folds[[jk]],jk]=FALSE
       }
-      if(incl_full) incl = cbind( incl, useAll)
+ #     if(incl_full) incl = cbind( incl, useAll)
       self$incl = incl
    
   }

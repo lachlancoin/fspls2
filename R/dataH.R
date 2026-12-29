@@ -1057,10 +1057,10 @@ predefined=function(incl1,prev_signature, sumAngle){
      initialize=function(
     data,
     y,
-    certainty = rep(1, nrow(y)),
     nme,
     flags ,
-    folds = NULL,
+    folds =  getFolds(nrow(y), nfold = flags$nfold, batch=flags$batchsize),
+    certainty = rep(1, nrow(y)),
     family= getFamily(y),
     fix.names=FALSE,
          dbDir=NULL
@@ -1097,21 +1097,14 @@ predefined=function(incl1,prev_signature, sumAngle){
     
     private$data = 
       dataObj$new(mat, private$nme,dbDir,flags, folds = folds,
-                  incl_full=TRUE,seed = getOption("seed",42), memDir=if(is.null(memDir)) NULL else paste(memDir, private$nme,sep="/"))
+                 memDir=if(is.null(memDir)) NULL else paste(memDir, private$nme,sep="/"))
     private$type="slow1"
     types_all = getOption("types_all",names(private$data$data))
     names(types_all) = types_all
     batch=.readFlag(flags, "batchsize",0)
     all_v_all = .readFlag(flags,"all_v_all",FALSE)
     one_v_rest = .readFlag(flags,"one_v_rest",FALSE)
-    nrep = .readFlag(flags,"nfold",if(batch>0) 0 else 1)
-    if(!is.na(batch)){
-      print("H");
-      print(nrep);
-      print(batch)
-    if(nrep>0 && batch>0)warning("only one of nfold or batchsize should be non zero")
-    }
-    pheno_balance=.readFlag(flags,"pheno_balance",NULL)
+    
     varn = getOption("varn",c())
     if(is.null(weights)) stop("data weights need to be defined");
     

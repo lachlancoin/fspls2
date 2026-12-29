@@ -1610,6 +1610,7 @@ makeModels=function(models, phens1, vars2,k, beam,
   useoffset=.readFlag(flags,"useoffset",TRUE)
   verbose=.readFlag(flags,"verbose",FALSE)
   useglm1=.readFlag(flags,"useglmnet",FALSE)
+  #print(paste("HERE", k))
     nonNA = self$looc$incl[,k]
    # if(verbose) print("making models")
   if(is.null(self$looc)){
@@ -2131,13 +2132,13 @@ evaluate=function(predictions,phens,flags,
   nonNA = rep(TRUE, self$nrow)
  # prob = .readFlag(flags,"prob",TRUE)  ## whether to evaluate with probility , default is true
   #nvar=length(predictions);cv_index="merged"; beam=1;
- # nvar=1; cv_index='full'; beam=1
+#  nvar=1; cv_index='full'; beam=1
   numvars1 = names(predictions); names(numvars1) = numvars1
  evals_all = .merge1_new(.lapply_nme(predictions, function(nvar){
    pred_nvar = predictions[[nvar]];
    df2 =  .merge1_new(.lapply_nme(pred_nvar, function(cv_index){
      pred_nvar_cv = pred_nvar[[cv_index]]
-     #print(paste("HH",cv_index, nvar))
+   #  print(paste("HH",cv_index, nvar))
      beams = 1:length(pred_nvar_cv); names(beams) = names(pred_nvar_cv)
       .merge1_new(lapply(beams, function(beam){
         pred_nvar_cv_beam = pred_nvar_cv[[beam]]
@@ -2150,9 +2151,7 @@ evaluate=function(predictions,phens,flags,
        if(is.null(res33)) return(res33)
        res33=res33 |> tibble::add_column(beam=beam)
 
-       if(cv_index=="merged"){
-         res33$model = paste("merged",nvar,beam,sep=":")
-       }
+      
        res33
       }), addName ="model" )
      
@@ -2176,6 +2175,11 @@ evaluate=function(predictions,phens,flags,
       evals_all$numvars = as.numeric(evals_all$numvars)
   #}
     evals_all$beam[evals_all$model=="combined"]="combined"
+    merged_ind = evals_all$cv_index=="merged"
+    if(length(merged_ind)>0){
+    a1 = subset(evals_all,cv_index =='merged') |> unite("merged",c(cv_index,numvars,beam),sep=":")
+    evals_all$model[merged_ind] = a1[['merged']]
+    }
   evals_all
 },
 
@@ -2737,32 +2741,17 @@ initTrain=function(phens,flags, transform_x, verbose=FALSE, force=FALSE){ ## thi
 #    self$updateWeights(phens)
 #  }
 },
-updateLOOC=function(phens,flags,varn=c(),folds = NULL, force=FALSE, verbose=FALSE){
+updateLOOC=function(phens,flags,varn=c(),folds = self$folds, force=FALSE, verbose=FALSE){
   if(!is.null(folds)) self$folds = folds; ## update the folds if not NULL
-  seed=.readFlag(flags,"seed",42)
-  #incl = incls_all
-  batch=.readFlag(flags, "batchsize",0)
-
-  nrep = .readFlag(flags,"nfold",if(batch>0) 0 else 1)
-  if(!is.na(batch)){
-    if(batch>0 && nrep>0) warning("only one of batch or nrep greater than zero")
-  }
-  nrows=nrow(self$data[[1]])
-  if(!force && !is.null(self$looc) && nrep ==self$looc$nfold && batch == self$looc$batch && seed == self$looc$seed && nrows ==self$looc$nrows){
-    if(verbose)cat("no need to update, although we should probably check if the phens changed")
+ 
+ 
+  if(!force && !is.null(self$looc) && length(folds)==length(self$folds)){ 
+     if(verbose)cat("no need to update, although we should probably check if the phens changed")
     return(NULL)
   }
-  pheno_balance = if(.readFlag(flags,"pheno_balance",FALSE)) unlist(phens) else NULL
-  self$looc=loocObj$new(self, nfold = nrep, batch = batch,
-                        folds = self$folds, 
-                        incl_full =TRUE,
-                        seed = seed,
-                        nrow = nrows,
-                        pheno_balance = pheno_balance)
-  if(nrep==1 && length(self$folds)==0){
-    #should really do this inside looc obj
-    self$looc$incl = self$looc$incl[,2,drop=FALSE]
-  }
+  self$looc=loocObj$new(self$folds, nrows = nrow(self$data[[1]]))
+  
+ 
   phensi = self$phensi(phens)
   self$prev = list()
   nrep = ncol(self$looc$incl)
@@ -2980,7 +2969,7 @@ updateTransforms=function(transform_x){
 },
 
   initialize=function( cohort,  db_name,dbDir,flags,folds = NULL,
-                      incl_full=TRUE,seed = 42, memDir = NULL) { ## mem_dirp is for saving scores
+                   memDir = NULL) { ## mem_dirp is for saving scores
   
     #self$direction = .readFlag(flags,'direction','none');
     self$db_name=db_name;
